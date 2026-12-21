@@ -13,7 +13,7 @@ await db.init().catch((error) => {
 });
 
 let bot = new Luma({
-    intents: [IntentsBitField.Flags.Guilds, IntentsBitField.Flags.GuildMembers, IntentsBitField.Flags.GuildMessages, IntentsBitField.Flags.MessageContent],
+    intents: [IntentsBitField.Flags.Guilds],
 });
 await bot.init();
 

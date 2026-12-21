@@ -17,10 +17,10 @@ commandData
                     .setRequired(false)
             )
     )
-    .addSubcommand(subcommand =>
-        subcommand.setName("all")
-            .setDescription("Updates the database with the latest information for all users in the guild.")
-    )
+    // .addSubcommand(subcommand =>
+    //     subcommand.setName("all")
+    //         .setDescription("Updates the database with the latest information for all users in the guild.")
+    // )
     .addSubcommand(subcommand =>
         subcommand.setName("existing")
             .setDescription("Updates the database with the latest information for all existing users in the database.")
@@ -35,13 +35,13 @@ const command: ICommand = {
     commandData: commandData.toJSON(),
     run: async (interaction) => {
         switch (interaction.options.getSubcommand()) {
-            case "all":
-                interaction.reply({
-                    content: "Attempting to pull all users from the guild. This may take a while. The bot will not respond when the process is complete.",
-                    flags: [MessageFlags.Ephemeral]
-                });
-                attemptToPullAllUsers();
-                break;
+            // case "all":
+            //     interaction.reply({
+            //         content: "Attempting to pull all users from the guild. This may take a while. The bot will not respond when the process is complete.",
+            //         flags: [MessageFlags.Ephemeral]
+            //     });
+            //     attemptToPullAllUsers();
+            //     break;
             case "existing":
                 interaction.reply({
                     content: "Attempting to update existing users in the database. This may take a while. The bot will not respond when the process is complete.",

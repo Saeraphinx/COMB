@@ -12,6 +12,7 @@ export async function attemptToUpdateUsersInDatabase() {
 }
 
 export function attemptToPullAllUsers(): void {
+    return; // disabled
     Luma.instance.guilds.fetch(EnvConfig.settings.guildId).then(async guild => {
         await guild.roles.fetch().then(async roles => {
             EnvConfig.settings.roleWeights.forEach(roleWeight => {
