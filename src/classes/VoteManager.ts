@@ -1,6 +1,6 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ColorResolvable, Colors, ContainerBuilder, GuildMember, Message, MessageActionRowComponentBuilder, MessageCreateOptions, MessageFlags, Role, SectionBuilder, SendableChannels, SeparatorBuilder, SeparatorSpacingSize, TextDisplayBuilder, User } from "discord.js";
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ColorResolvable, Colors, ContainerBuilder, GuildMember, Message, MessageActionRowComponentBuilder, MessageCreateOptions, MessageFlags, Role, SectionBuilder, SendableChannels, SeparatorBuilder, SeparatorSpacingSize, Snowflake, TextDisplayBuilder, User } from "discord.js";
 import { EnvConfig } from "./EnvConfig.ts";
-import { DatabaseManager } from "./Database.ts";
+import { DatabaseManager, User as DBUser } from "./Database.ts";
 import { Op } from "sequelize";
 import { Logger } from "./Logger.ts";
 import crypto from "node:crypto";
@@ -32,6 +32,9 @@ export class VoteManager {
     constructor(instigator: GuildMember, target: GuildMember, channelId: string) {
         if (VoteManager._instance) {
             throw new Error("VoteManager instance already exists. Use getInstance() instead.");
+        }
+        if (!target.manageable) {
+            throw new Error(`Target user ${target.user.username} (${target.id}) is not manageable.`);
         }
         this.instigator = instigator;
         this.target = target;
@@ -72,6 +75,9 @@ export class VoteManager {
             Logger.info(`Vote passed with ${totalWeightedVotes} votes.`);
             if (handleVotes) {
                 await this.executeSuccessfulVote().catch(error => {
+                    this.channel?.send({
+                        content: `Failed to handle successful vote: ${error.message}`,
+                    });
                     Logger.error(`Failed to handle successful vote: ${error.message}`);
                 });
             }
@@ -101,29 +107,34 @@ export class VoteManager {
         return response;
     }
 
-    public addVote(user: GuildMember): `voteAdded` | `ineligble` | `alreadyVoted` {
-        if (this.votes.has(user.id)) {
-            Logger.warn(`User ${user.user.username} (${user.id}) has already voted in this vote.`);
+    public async addVote(user: DBUser): Promise<`voteAdded` | `ineligble` | `alreadyVoted`> {
+        if (this.expiry.getTime() < Date.now()) {
+            Logger.warn(`Vote has already expired.`);
+            return `ineligble`;
+        }
+
+        if (this.votes.has(user.userId)) {
+            Logger.warn(`User ${user.username} (${user.userId}) has already voted in this vote.`);
             return `alreadyVoted`; // User has already voted
         } else {
-            // the rolewights are sorted from highest to lowest, so we can
-            for (const roleWeight of EnvConfig.settings.roleWeights) {
-                if (user.roles.cache.has(roleWeight.roleId)) {
-                    this.votes.set(user.id, roleWeight.weight);
-                    Logger.info(`User ${user.user.username} (${user.id}) has voted with weight ${roleWeight.weight}.`);
-                    this.update(); // Update the vote status after adding a new vote
-                    return `voteAdded`; // Vote added successfully
-                }
+            const roleWeight = EnvConfig.settings.roleWeights.find(rw => rw.roleId === user.roleId);
+            if (!roleWeight) {
+                Logger.warn(`User ${user.username} (${user.userId}) does not have a valid role to vote.`);
+                return `ineligble`;
             }
-            Logger.warn(`User ${user.user.username} (${user.id}) does not have a valid role to vote.`);
-            return `ineligble`; // Role not found, vote not added
+
+            this.votes.set(user.userId, roleWeight.weight);
+            Logger.info(`User ${user.username} (${user.userId}) has voted with weight ${roleWeight.weight}.`);
+            this.update(); // Update the vote status after adding a new vote
+            return `voteAdded`; // Vote added successfully
         }
     }
 
-    public removeVote(user: User): boolean {
+    public removeVote(user: DBUser | Snowflake): boolean {
         let existed = false;
-        if (this.votes.has(user.id)) {
-            this.votes.delete(user.id);
+        const userId = typeof user === `string` ? user : user.userId; // do not require that user is active
+        if (this.votes.has(userId)) {
+            this.votes.delete(userId);
             existed = true;
         }
         this.update();
@@ -325,7 +336,17 @@ export class VoteManager {
                 await guild.members.fetch(this.target.id).then(async member => {
                     Logger.log(`Removing roles from additional server ${guild.name} (${guild.id})`);
                     Logger.log(`Removing ${member.roles.cache.map(r => `${r.name} (${r.id})`).join(`, `)}`)
-                    await member.roles.set([]);
+                    await member.roles.set([]).then(() => {
+                        this.channel?.send({
+                            content: `Successfully removed roles from ${member.user.username} (${member.id}) in additional server ${guild.name} (${guild.id}).`,
+                        });
+                        Logger.log(`Removed roles from ${member.user.username} (${member.id}) in additional server ${guild.name} (${guild.id})`);
+                    }).catch(error => {
+                        this.channel?.send({
+                            content: `Failed to remove roles from ${member.user.username} (${member.id}) in additional server ${guild.name} (${guild.id}). Please check the logs for more details.`,
+                        });
+                        Logger.error(`Failed to remove roles from ${member.user.username} (${member.id}) in additional server ${guild.name} (${guild.id}): ${error.message}`);
+                    });
                 })
             })
         }

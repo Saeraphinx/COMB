@@ -25,6 +25,20 @@ const action: IAction = {
             return rejectInstigator(interaction, "There is not an active vote.");
         }
 
+        try {
+            const buttonCustomId = JSON.parse(interaction.customId);
+            if (!buttonCustomId || `cD` in buttonCustomId == false || `id` in buttonCustomId.cD == false) {
+                return rejectInstigator(interaction, "Invalid button custom ID.");
+            }
+            
+            if (buttonCustomId.cD.id !== VoteManager.instance.voteId) {
+                return rejectInstigator(interaction, "This vote is no longer active.");
+            }
+        } catch (error) {
+            Logger.error(`Error parsing button custom ID: ${error}`);
+            return rejectInstigator(interaction, "An error occurred while processing your vote. Please try again later.");
+        }
+
         if (interaction.user.id === VoteManager.instance.instigator.id) {
             await VoteManager.instance.cancelVote();
             await interaction.reply({

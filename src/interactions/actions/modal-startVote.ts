@@ -27,6 +27,10 @@ const action: IAction = {
             }
         }
 
+        if (!instigator.roles.cache.find(role => EnvConfig.settings.allowedRoles.includes(role.id))) {
+            return rejectInstigator(interaction, "You do not have any roles that are allowed to start a vote.");
+        }
+
         if (!voteOnUserId|| typeof voteOnUserId !== "string" || !channelId || typeof channelId !== "string") {
             return rejectInstigator(interaction, "Invalid user ID or channel ID provided for voting.");
         }

@@ -19,13 +19,33 @@ const action: IAction = {
             Logger.error(`interaction memeber isn't guild member.`);
             return rejectInstigator(interaction, "An error occurred while processing your vote. Please try again later.");
         }
-        await User.updateUser(instigator);
+
+        const dbUser = await User.updateUser(instigator);
+        // dbUser may be null if the user is not eligible to vote, allow them to remove anyway
+        // if (!dbUser) {
+        //     return rejectInstigator(interaction, "Unable to update user.");
+        // }
+
         if (!VoteManager.instance) {
             Logger.error("VoteManager instance is not initialized.");
             return rejectInstigator(interaction, "There is not an active vote.");
         }
 
-        let voteOutput = VoteManager.instance.removeVote(interaction.user);
+        try {
+            const buttonCustomId = JSON.parse(interaction.customId);
+            if (!buttonCustomId || `cD` in buttonCustomId == false || `id` in buttonCustomId.cD == false) {
+                return rejectInstigator(interaction, "Invalid button custom ID.");
+            }
+            
+            if (buttonCustomId.cD.id !== VoteManager.instance.voteId) {
+                return rejectInstigator(interaction, "This vote is no longer active.");
+            }
+        } catch (error) {
+            Logger.error(`Error parsing button custom ID: ${error}`);
+            return rejectInstigator(interaction, "An error occurred while processing your vote. Please try again later.");
+        }
+
+        let voteOutput = VoteManager.instance.removeVote(instigator.id);
 
         if (voteOutput) {
             await interaction.reply({

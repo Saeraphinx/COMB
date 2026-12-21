@@ -109,44 +109,48 @@ export class User extends Model<InferAttributes<User>, InferCreationAttributes<U
 
     public static async updateUser(member: GuildMember | APIGuildMember) {
         if (member.user.bot) {
-            return;
+            return null;
         }
 
+        // find the role with the highest weight that the user has
+        let highestWeightRoleId: string | null = null;
         for (const roleWeight of EnvConfig.settings.roleWeights) {
-            if (
-                (member instanceof GuildMember && member.roles.cache.has(roleWeight.roleId)) ||
+            if ((member instanceof GuildMember && member.roles.cache.has(roleWeight.roleId)) ||
                 (Array.isArray(member.roles) && member.roles.includes(roleWeight.roleId))
             ) {
-                Logger.info(`Setting weight for user ${member.user.username} (${member.user.id}) to ${roleWeight.weight} due to role ${roleWeight.roleId}`);
-                await DatabaseManager.instance.Users.findOrCreate({
-                    where: { userId: member.user.id },
-                    defaults: { username: member.user.username, userId: member.user.id }
-                }).then(async ([user, created]) => {
-                    if (created) {
-                        Logger.info(`Created new user entry for ${member.user.username} (${member.user.id})`);
-                    }
-                    if (user.roleId !== roleWeight.roleId) {
-                        await user.update({ roleId: roleWeight.roleId }).then(() => {
-                            Logger.info(`Updated weight for user ${member.user.username} (${member.user.id}) to ${roleWeight.weight}`);
-                        }).catch(error => {
-                            Logger.error(`Failed to update weight for user ${member.user.username} (${member.user.id}): ${error}`,);
-                        });
-                    }
-                }).catch(error => {
-                    Logger.error(`Failed to find or create user ${member.user.username} (${member.user.id}): ${error}`);
-                });
-                return;
-            } else {
-                await User.destroy({
-                    where: { userId: member.user.id }
-                }).then((test) => {
-                    if (test > 0) {
-                        Logger.info(`Removed user ${member.user.username} (${member.user.id}) from database due to role change.`);
-                    }
-                }).catch(error => {
-                    Logger.error(`Failed to remove user ${member.user.username} (${member.user.id}) from database: ${error}`);
-                });
+                if (!highestWeightRoleId) {
+                    highestWeightRoleId = roleWeight.roleId;
+                } else if (EnvConfig.settings.roleWeights.find(rw => rw.roleId === highestWeightRoleId)!.weight < roleWeight.weight) {
+                    highestWeightRoleId = roleWeight.roleId;
+                }
             }
+        }
+
+        if (highestWeightRoleId) {
+            return await DatabaseManager.instance.Users.findOrCreate({
+                where: { userId: member.user.id },
+                defaults: { username: member.user.username, userId: member.user.id, roleId: highestWeightRoleId }
+            }).then(async ([user, created]) => {
+                if (created) {
+                    Logger.info(`Created new user entry for ${member.user.username} (${member.user.id})`);
+                } else {
+                    await user.update({ 
+                        roleId: highestWeightRoleId,
+                        username: member.user.username
+                    });
+                }
+                return user;
+            }).catch(error => {
+                Logger.error(`Failed to find or create user ${member.user.username} (${member.user.id}): ${error}`);
+                return null;
+            });
+        } else {
+            await DatabaseManager.instance.Users.destroy({
+                where: { userId: member.user.id }
+            }).catch(error => {
+                Logger.error(`Failed to delete user ${member.user.username} (${member.user.id}): ${error}`);
+            });
+            return null;
         }
     }
 }

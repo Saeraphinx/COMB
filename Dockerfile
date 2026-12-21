@@ -11,8 +11,8 @@ FROM base
 WORKDIR /app
 
 RUN \
-  addgroup --system --gid 1001 node && \
-  adduser --system --uid 1001 node
+  addgroup --system --gid 1001 nodejs && \
+  adduser --system --uid 1001 nodejs
 
 COPY --chown=1001:1001 package.json ./
 COPY --chown=1001:1001 --from=builder /app/node_modules ./node_modules
